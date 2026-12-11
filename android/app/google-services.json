@@ -1,0 +1,46 @@
+{
+  "project_info": {
+    "project_number": "507232061859",
+    "project_id": "noteshare-app-29cc3",
+    "storage_bucket": "noteshare-app-29cc3.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:507232061859:android:051f28952b6ef107f2b216",
+        "android_client_info": {
+          "package_name": "com.example.noteshare"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "507232061859-ens1udhilb8m0e2mivshtqonqp2n1ram.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCY7xusRH8Bhh158GZ5EuhJHDM4atlDoVc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "507232061859-ens1udhilb8m0e2mivshtqonqp2n1ram.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "507232061859-k7gqblalinm5518ojcga8d7ef4i97a3m.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.noteshare"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
