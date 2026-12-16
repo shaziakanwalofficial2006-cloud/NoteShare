@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import '../utils/app_error_messages.dart';
 import 'signup_screen.dart';
 import 'forgot_password_screen.dart';
 import 'home_screen.dart';
@@ -29,7 +30,6 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  // Firebase Login Function
   Future<void> _login() async {
     if (!_formKey.currentState!.validate()) return;
     if (_isLoading) return;
@@ -61,50 +61,17 @@ class _LoginScreenState extends State<LoginScreen> {
               (route) => false,
         );
       }
-    } on FirebaseAuthException catch (e) {
-      if (!mounted) return;
-
-      String message;
-
-      switch (e.code) {
-        case 'invalid-email':
-          message = 'Please enter a valid email address.';
-          break;
-
-        case 'user-not-found':
-        case 'invalid-credential':
-          message = 'Incorrect email or password.';
-          break;
-
-        case 'wrong-password':
-          message = 'Incorrect password. Please try again.';
-          break;
-
-        case 'user-disabled':
-          message = 'This account has been disabled.';
-          break;
-
-        case 'too-many-requests':
-          message = 'Too many attempts. Please try again later.';
-          break;
-
-        case 'network-request-failed':
-          message = 'Check your internet connection.';
-          break;
-
-        default:
-          message = e.message ?? 'Login failed. Please try again.';
-      }
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message)),
-      );
     } catch (e) {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Something went wrong. Please try again.'),
+        SnackBar(
+          content: Text(
+            AppErrorMessages.getMessage(
+              e,
+              action: 'log in',
+            ),
+          ),
         ),
       );
     } finally {
@@ -158,7 +125,6 @@ class _LoginScreenState extends State<LoginScreen> {
 
                   const SizedBox(height: 36),
 
-                  // Email Field
                   TextFormField(
                     controller: _emailController,
                     keyboardType: TextInputType.emailAddress,
@@ -172,10 +138,13 @@ class _LoginScreenState extends State<LoginScreen> {
                     validator: (value) {
                       final email = value?.trim() ?? '';
 
-                      if (email.isEmpty ||
-                          !RegExp(
-                            r'^[^@\s]+@[^@\s]+\.[^@\s]+$',
-                          ).hasMatch(email)) {
+                      if (email.isEmpty) {
+                        return 'Please enter your email';
+                      }
+
+                      if (!RegExp(
+                        r'^[^@\s]+@[^@\s]+\.[^@\s]+$',
+                      ).hasMatch(email)) {
                         return 'Please enter a valid email';
                       }
 
@@ -185,7 +154,6 @@ class _LoginScreenState extends State<LoginScreen> {
 
                   const SizedBox(height: 18),
 
-                  // Password Field
                   TextFormField(
                     controller: _passwordController,
                     obscureText: _hidePassword,
@@ -217,7 +185,6 @@ class _LoginScreenState extends State<LoginScreen> {
                     },
                   ),
 
-                  // Forgot Password
                   Align(
                     alignment: Alignment.centerRight,
                     child: TextButton(
@@ -236,7 +203,6 @@ class _LoginScreenState extends State<LoginScreen> {
 
                   const SizedBox(height: 8),
 
-                  // Login Button
                   SizedBox(
                     height: 52,
                     child: ElevatedButton(
@@ -269,7 +235,6 @@ class _LoginScreenState extends State<LoginScreen> {
 
                   const SizedBox(height: 18),
 
-                  // Sign Up Navigation
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [

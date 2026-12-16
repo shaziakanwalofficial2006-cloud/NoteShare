@@ -2,6 +2,8 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../utils/app_error_messages.dart';
+
 class UploaderProfileScreen extends StatelessWidget {
   final String userId;
 
@@ -35,8 +37,28 @@ class UploaderProfileScreen extends StatelessWidget {
           }
 
           if (snapshot.hasError) {
-            return const Center(
-              child: Text('Could not load profile.'),
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.error_outline,
+                      color: Colors.red,
+                      size: 45,
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      AppErrorMessages.getMessage(
+                        snapshot.error!,
+                        action: 'load uploader profile',
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                ),
+              ),
             );
           }
 
@@ -48,10 +70,10 @@ class UploaderProfileScreen extends StatelessWidget {
 
           final data = snapshot.data!.data()!;
 
-          final name = data['displayName'] ?? 'Student';
+          final name = data['displayName']?.toString() ?? 'Student';
           final photoURL = data['photoURL']?.toString() ?? '';
-          final program = data['program'] ?? 'Not specified';
-          final semester = data['semester'] ?? 'Not specified';
+          final program = data['program']?.toString() ?? 'Not specified';
+          final semester = data['semester']?.toString() ?? 'Not specified';
 
           return Center(
             child: SingleChildScrollView(
@@ -72,9 +94,7 @@ class UploaderProfileScreen extends StatelessWidget {
                     )
                         : null,
                   ),
-
                   const SizedBox(height: 20),
-
                   Text(
                     name,
                     style: const TextStyle(
@@ -82,17 +102,13 @@ class UploaderProfileScreen extends StatelessWidget {
                       fontWeight: FontWeight.bold,
                     ),
                   ),
-
                   const SizedBox(height: 25),
-
                   _infoCard(
                     icon: Icons.school,
                     label: 'Program',
                     value: program,
                   ),
-
                   const SizedBox(height: 12),
-
                   _infoCard(
                     icon: Icons.menu_book,
                     label: 'Semester',

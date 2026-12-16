@@ -1,7 +1,8 @@
 
-
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+
+import '../utils/app_error_messages.dart';
 
 class ForgotPasswordScreen extends StatefulWidget {
   const ForgotPasswordScreen({super.key});
@@ -26,6 +27,7 @@ class _ForgotPasswordScreenState
 
   Future<void> _resetPassword() async {
     if (!_formKey.currentState!.validate()) return;
+    if (_isLoading) return;
 
     setState(() {
       _isLoading = true;
@@ -47,35 +49,16 @@ class _ForgotPasswordScreenState
           duration: Duration(seconds: 5),
         ),
       );
-    } on FirebaseAuthException catch (e) {
+    } catch (e) {
       if (!mounted) return;
 
-      String message;
-
-      switch (e.code) {
-        case 'invalid-email':
-          message = 'Please enter a valid email address.';
-          break;
-        case 'too-many-requests':
-          message = 'Too many attempts. Please try again later.';
-          break;
-        case 'network-request-failed':
-          message = 'Please check your internet connection.';
-          break;
-        default:
-          message = 'Could not send reset email. Please try again.';
-      }
+      final message = AppErrorMessages.getMessage(
+        e,
+        action: 'send the password reset email',
+      );
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(message)),
-      );
-    } catch (_) {
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Something went wrong. Please try again.'),
-        ),
       );
     } finally {
       if (mounted) {
@@ -153,10 +136,13 @@ class _ForgotPasswordScreenState
                   validator: (value) {
                     final email = value?.trim() ?? '';
 
-                    if (email.isEmpty ||
-                        !RegExp(
-                          r'^[^@\s]+@[^@\s]+\.[^@\s]+$',
-                        ).hasMatch(email)) {
+                    if (email.isEmpty) {
+                      return 'Please enter your email';
+                    }
+
+                    if (!RegExp(
+                      r'^[^@\s]+@[^@\s]+\.[^@\s]+$',
+                    ).hasMatch(email)) {
                       return 'Please enter a valid email';
                     }
 

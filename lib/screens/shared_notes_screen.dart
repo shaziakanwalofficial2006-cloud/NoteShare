@@ -1,9 +1,13 @@
 
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../services/supabase_storage_service.dart';
+import '../utils/app_error_messages.dart';
 import 'uploader_profile_screen.dart';
 
 class SharedNotesScreen extends StatefulWidget {
@@ -23,6 +27,13 @@ class _SharedNotesScreenState extends State<SharedNotesScreen> {
 
   String _searchQuery = '';
   String _selectedSemester = 'All';
+
+  int? _semesterNumber(dynamic value) {
+    if (value == null) return null;
+
+    final match = RegExp(r'\d+').firstMatch(value.toString().trim());
+    return match == null ? null : int.tryParse(match.group(0)!);
+  }
 
   @override
   void initState() {
@@ -45,7 +56,12 @@ class _SharedNotesScreenState extends State<SharedNotesScreen> {
       return 'Unknown date';
     }
 
-    return '${date.day}/${date.month}/${date.year}';
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+    ];
+
+    return '${date.day} ${months[date.month - 1]} ${date.year}';
   }
 
   Widget _defaultAvatar() {
@@ -84,7 +100,6 @@ class _SharedNotesScreenState extends State<SharedNotesScreen> {
     );
   }
 
-  // Add or remove a note from Favorites.
   Future<void> _toggleFavorite({
     required String noteId,
     required Map<String, dynamic> data,
@@ -143,12 +158,19 @@ class _SharedNotesScreenState extends State<SharedNotesScreen> {
         ),
       );
     } catch (e) {
+      debugPrint('Favorite update error: $e');
+
       if (!mounted) return;
 
       messenger.hideCurrentSnackBar();
       messenger.showSnackBar(
         SnackBar(
-          content: Text('Could not update Favorites: $e'),
+          content: Text(
+            AppErrorMessages.getMessage(
+              e,
+              action: 'update Favorites',
+            ),
+          ),
           backgroundColor: Colors.red,
         ),
       );
@@ -195,21 +217,20 @@ class _SharedNotesScreenState extends State<SharedNotesScreen> {
       if (!mounted) return;
 
       messenger.hideCurrentSnackBar();
-
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text('File opened successfully!'),
-          backgroundColor: Colors.green,
-        ),
-      );
     } catch (e) {
+      debugPrint('Open note error: $e');
+
       if (!mounted) return;
 
       messenger.hideCurrentSnackBar();
-
       messenger.showSnackBar(
         SnackBar(
-          content: Text('Could not open file: $e'),
+          content: Text(
+            AppErrorMessages.getMessage(
+              e,
+              action: 'open the file',
+            ),
+          ),
           backgroundColor: Colors.red,
         ),
       );
@@ -245,13 +266,25 @@ class _SharedNotesScreenState extends State<SharedNotesScreen> {
       ),
     );
 
+    String? errorMessage;
+    bool downloadSuccessful = false;
+
     try {
-      final savedLocation = await SupabaseStorageService.downloadNote(
+      await SupabaseStorageService.downloadNote(
         noteId: noteId,
         storagePath: storagePath,
         fileName: fileName,
         supabasePublishableKey: supabasePublishableKey,
+      ).timeout(
+        const Duration(seconds: 45),
+        onTimeout: () {
+          throw Exception(
+            'Download timed out. Please check your internet connection and try again.',
+          );
+        },
       );
+
+      downloadSuccessful = true;
 
       try {
         await FirebaseFirestore.instance
@@ -259,30 +292,40 @@ class _SharedNotesScreenState extends State<SharedNotesScreen> {
             .doc(noteId)
             .update({
           'downloadCount': FieldValue.increment(1),
-        });
+        }).timeout(const Duration(seconds: 5));
       } catch (e) {
         debugPrint('Could not update download count: $e');
       }
+    } catch (e) {
+      debugPrint('Download note error: $e');
 
-      if (!mounted) return;
+      errorMessage = AppErrorMessages.getMessage(
+        e,
+        action: 'download the file',
+      );
+    } finally {
+      if (mounted) {
+        messenger.hideCurrentSnackBar();
+      }
+    }
 
-      messenger.hideCurrentSnackBar();
+    if (!mounted) return;
 
+    if (downloadSuccessful) {
       messenger.showSnackBar(
-        SnackBar(
-          content: Text('File saved successfully: $savedLocation'),
+        const SnackBar(
+          content: Text(
+            'File saved successfully! Check your Downloads folder.',
+          ),
           backgroundColor: Colors.green,
-          duration: const Duration(seconds: 4),
         ),
       );
-    } catch (e) {
-      if (!mounted) return;
-
-      messenger.hideCurrentSnackBar();
-
+    } else {
       messenger.showSnackBar(
         SnackBar(
-          content: Text('Download failed: $e'),
+          content: Text(
+            errorMessage ?? 'Download failed. Please try again.',
+          ),
           backgroundColor: Colors.red,
         ),
       );
@@ -304,83 +347,116 @@ class _SharedNotesScreenState extends State<SharedNotesScreen> {
     if (storagePath.isEmpty) {
       messenger.showSnackBar(
         const SnackBar(
-          content: Text('File storage path is missing.'),
+          content: Text('File information is unavailable.'),
           backgroundColor: Colors.red,
         ),
       );
       return;
     }
 
-    messenger.showSnackBar(
-      const SnackBar(
-        duration: Duration(minutes: 2),
-        content: Row(
-          children: [
-            SizedBox(
-              height: 20,
-              width: 20,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: Colors.white,
-              ),
-            ),
-            SizedBox(width: 14),
-            Text('Saving note for offline use...'),
-          ],
-        ),
-      ),
-    );
+    bool loadingShown = false;
+    String? resultMessage;
+    Color resultColor = Colors.red;
 
     try {
+      // First check whether this note is already saved locally.
       final alreadySaved =
-      await SupabaseStorageService.isNoteSavedOffline(noteId);
+      await SupabaseStorageService.isNoteSavedOffline(noteId)
+          .timeout(const Duration(seconds: 5));
 
       if (alreadySaved) {
+        resultMessage = 'This note is already saved offline.';
+        resultColor = Colors.blue;
+      } else {
+        // Check internet before displaying the loading spinner.
+        try {
+          final result = await InternetAddress.lookup('example.com')
+              .timeout(const Duration(seconds: 3));
+
+          if (result.isEmpty || result.first.rawAddress.isEmpty) {
+            throw const SocketException('No internet connection');
+          }
+        } on SocketException {
+          throw Exception(
+            'No internet connection. Please connect and try again.',
+          );
+        } on TimeoutException {
+          throw Exception(
+            'No internet connection. Please connect and try again.',
+          );
+        }
+
         if (!mounted) return;
 
-        messenger.hideCurrentSnackBar();
-
+        // Show loading only after the internet check succeeds.
         messenger.showSnackBar(
           const SnackBar(
-            content: Text('This note is already saved offline.'),
-            backgroundColor: Colors.blue,
+            duration: Duration(minutes: 2),
+            content: Row(
+              children: [
+                SizedBox(
+                  height: 20,
+                  width: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                ),
+                SizedBox(width: 14),
+                Text('Saving note for offline use...'),
+              ],
+            ),
           ),
         );
-        return;
+
+        loadingShown = true;
+
+        await SupabaseStorageService.saveNoteOffline(
+          noteId: noteId,
+          storagePath: storagePath,
+          fileName: fileName,
+          supabasePublishableKey: supabasePublishableKey,
+          title: title,
+          subject: subject,
+          semester: semester,
+        ).timeout(
+          const Duration(seconds: 45),
+          onTimeout: () {
+            throw Exception(
+              'Saving timed out. Please check your internet connection and try again.',
+            );
+          },
+        );
+
+        resultMessage = 'Note saved for offline use successfully!';
+        resultColor = Colors.green;
       }
-
-      await SupabaseStorageService.saveNoteOffline(
-        noteId: noteId,
-        storagePath: storagePath,
-        fileName: fileName,
-        supabasePublishableKey: supabasePublishableKey,
-        title: title,
-        subject: subject,
-        semester: semester,
-      );
-
-      if (!mounted) return;
-
-      messenger.hideCurrentSnackBar();
-
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text('Note saved for offline use successfully!'),
-          backgroundColor: Colors.green,
-        ),
-      );
     } catch (e) {
-      if (!mounted) return;
+      debugPrint('Save offline error: $e');
 
-      messenger.hideCurrentSnackBar();
-
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text('Could not save note offline: $e'),
-          backgroundColor: Colors.red,
-        ),
+      resultMessage = AppErrorMessages.getMessage(
+        e,
+        action: 'save the note offline',
       );
+
+      resultColor = Colors.red;
+    } finally {
+      // Hide only the loading indicator, not the final result message.
+      if (mounted && loadingShown) {
+        messenger.hideCurrentSnackBar();
+      }
     }
+
+    if (!mounted) return;
+
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          resultMessage,
+        ),
+        backgroundColor: resultColor,
+      ),
+    );
   }
 
   void _showDetails(Map<String, dynamic> data) {
@@ -544,7 +620,6 @@ class _SharedNotesScreenState extends State<SharedNotesScreen> {
     );
   }
 
-  // Build one shared note card.
   Widget _buildNoteCard({
     required String noteId,
     required Map<String, dynamic> data,
@@ -601,14 +676,11 @@ class _SharedNotesScreenState extends State<SharedNotesScreen> {
                 ),
               ],
             ),
-
             const SizedBox(height: 16),
-
             Text('Subject: $subject'),
             const SizedBox(height: 6),
             Text('Semester: $semester'),
             const SizedBox(height: 6),
-
             Text(
               'File: $fileName',
               style: TextStyle(
@@ -616,7 +688,6 @@ class _SharedNotesScreenState extends State<SharedNotesScreen> {
                 color: Colors.grey.shade700,
               ),
             ),
-
             if (description.isNotEmpty) ...[
               const SizedBox(height: 10),
               Text(
@@ -629,17 +700,13 @@ class _SharedNotesScreenState extends State<SharedNotesScreen> {
                 ),
               ),
             ],
-
             const Divider(height: 25),
-
             _buildUploaderRow(
               userId: userId,
               uploaderName: uploaderName,
               uploadDate: uploadDate,
             ),
-
             const SizedBox(height: 14),
-
             SizedBox(
               width: double.infinity,
               child: OutlinedButton.icon(
@@ -652,9 +719,7 @@ class _SharedNotesScreenState extends State<SharedNotesScreen> {
                 ),
               ),
             ),
-
             const SizedBox(height: 8),
-
             Row(
               children: [
                 Expanded(
@@ -698,9 +763,7 @@ class _SharedNotesScreenState extends State<SharedNotesScreen> {
                 ),
               ],
             ),
-
             const SizedBox(height: 10),
-
             SizedBox(
               width: double.infinity,
               child: OutlinedButton.icon(
@@ -725,11 +788,8 @@ class _SharedNotesScreenState extends State<SharedNotesScreen> {
                 ),
               ),
             ),
-
-            // Favorites bookmark button.
             if (currentUser != null) ...[
               const SizedBox(height: 10),
-
               StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
                 stream: FirebaseFirestore.instance
                     .collection('users')
@@ -819,7 +879,6 @@ class _SharedNotesScreenState extends State<SharedNotesScreen> {
               },
             ),
           ),
-
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: DropdownButtonFormField<String>(
@@ -860,9 +919,7 @@ class _SharedNotesScreenState extends State<SharedNotesScreen> {
               },
             ),
           ),
-
           const SizedBox(height: 10),
-
           Expanded(
             child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
               stream: _notesStream,
@@ -875,7 +932,9 @@ class _SharedNotesScreenState extends State<SharedNotesScreen> {
 
                 if (snapshot.hasError) {
                   return const Center(
-                    child: Text('Could not load shared notes.'),
+                    child: Text(
+                      'Could not load shared notes. Please try again.',
+                    ),
                   );
                 }
 
@@ -917,15 +976,14 @@ class _SharedNotesScreenState extends State<SharedNotesScreen> {
                       title.contains(_searchQuery) ||
                           subject.contains(_searchQuery);
 
-                  final semester =
-                  (data['semester'] ?? '').toString().toLowerCase();
-
-                  final selected = _selectedSemester.toLowerCase();
+                  final noteSemester = _semesterNumber(data['semester']);
+                  final selectedSemester =
+                  int.tryParse(_selectedSemester);
 
                   final matchesSemester =
                       _selectedSemester == 'All' ||
-                          semester == selected ||
-                          semester.startsWith('$selected ');
+                          (noteSemester != null &&
+                              noteSemester == selectedSemester);
 
                   return matchesSearch && matchesSemester;
                 }).toList();

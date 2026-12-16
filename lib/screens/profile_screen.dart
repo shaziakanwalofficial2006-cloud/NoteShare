@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../utils/app_error_messages.dart';
 import 'login_screen.dart';
 import 'edit_profile_screen.dart';
 
@@ -19,19 +20,34 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _isLoggingOut = false;
 
   Future<void> _editProfile() async {
-    final result = await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) => const EditProfileScreen(),
-      ),
-    );
+    try {
+      final result = await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => const EditProfileScreen(),
+        ),
+      );
 
-    if (result == true) {
-      await FirebaseAuth.instance.currentUser?.reload();
+      if (result == true) {
+        await FirebaseAuth.instance.currentUser?.reload();
 
-      if (mounted) {
-        setState(() {});
+        if (mounted) {
+          setState(() {});
+        }
       }
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            AppErrorMessages.getMessage(
+              e,
+              action: 'refresh your profile',
+            ),
+          ),
+        ),
+      );
     }
   }
 
@@ -58,7 +74,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ),
     );
 
-    if (confirm != true) return;
+    if (confirm != true || !mounted) return;
 
     setState(() {
       _isLoggingOut = true;
@@ -80,7 +96,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Logout failed: $e')),
+        SnackBar(
+          content: Text(
+            AppErrorMessages.getMessage(
+              e,
+              action: 'log out',
+            ),
+          ),
+        ),
       );
 
       setState(() {
@@ -95,7 +118,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     if (user == null) {
       return const Scaffold(
-        body: Center(child: Text('Please log in again.')),
+        body: Center(
+          child: Text('Please log in again.'),
+        ),
       );
     }
 
@@ -113,6 +138,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
             .doc(user.uid)
             .snapshots(),
         builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(
+                  AppErrorMessages.getMessage(
+                    snapshot.error!,
+                    action: 'load your profile',
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            );
+          }
+
           final data = snapshot.data?.data() ?? {};
 
           final name = user.displayName?.isNotEmpty == true
@@ -217,7 +257,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   height: 50,
                   child: OutlinedButton.icon(
                     onPressed: _isLoggingOut ? null : _logout,
-                    icon: const Icon(Icons.logout, color: Colors.red),
+                    icon: const Icon(
+                      Icons.logout,
+                      color: Colors.red,
+                    ),
                     label: _isLoggingOut
                         ? const Text('Logging out...')
                         : const Text('LOGOUT'),

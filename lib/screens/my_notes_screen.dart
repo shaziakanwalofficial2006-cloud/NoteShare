@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../services/supabase_storage_service.dart';
+import '../utils/app_error_messages.dart';
 
 class MyNotesScreen extends StatelessWidget {
   const MyNotesScreen({super.key});
@@ -11,7 +12,17 @@ class MyNotesScreen extends StatelessWidget {
   static const String _supabasePublishableKey =
       'sb_publishable_pBu2vBTD6GzeDxP5mL-aWg_1CHmXTIV';
 
-  // Open or download a note.
+  static const List<String> _semesters = [
+    '1st Semester',
+    '2nd Semester',
+    '3rd Semester',
+    '4th Semester',
+    '5th Semester',
+    '6th Semester',
+    '7th Semester',
+    '8th Semester',
+  ];
+
   Future<void> _performFileAction({
     required BuildContext context,
     required String noteId,
@@ -24,7 +35,7 @@ class MyNotesScreen extends StatelessWidget {
     if (storagePath == null || storagePath.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('File path is missing for this note.'),
+          content: Text('This note is missing its file.'),
         ),
       );
       return;
@@ -45,6 +56,12 @@ class MyNotesScreen extends StatelessWidget {
           fileName: fileName,
           supabasePublishableKey: _supabasePublishableKey,
         );
+
+        if (!context.mounted) return;
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Opening file...')),
+        );
       } else {
         await SupabaseStorageService.downloadNote(
           noteId: noteId,
@@ -56,19 +73,25 @@ class MyNotesScreen extends StatelessWidget {
         if (!context.mounted) return;
 
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Downloaded successfully: $fileName'),
-            duration: const Duration(seconds: 4),
+          const SnackBar(
+            content: Text(
+              'File saved successfully! Check your Downloads folder.',
+            ),
+            duration: Duration(seconds: 4),
           ),
         );
-        return;
       }
     } catch (e) {
       if (!context.mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Error: ${e.toString()}'),
+          content: Text(
+            AppErrorMessages.getMessage(
+              e,
+              action: open ? 'open this note' : 'download this note',
+            ),
+          ),
           backgroundColor: Colors.red,
           duration: const Duration(seconds: 5),
         ),
@@ -76,7 +99,6 @@ class MyNotesScreen extends StatelessWidget {
     }
   }
 
-  // Edit note information.
   Future<void> _editNote({
     required BuildContext context,
     required String noteId,
@@ -90,13 +112,15 @@ class MyNotesScreen extends StatelessWidget {
       text: note['subject']?.toString() ?? '',
     );
 
-    final semesterController = TextEditingController(
-      text: note['semester']?.toString() ?? '',
-    );
-
     final descriptionController = TextEditingController(
       text: note['description']?.toString() ?? '',
     );
+
+    final savedSemester = note['semester']?.toString() ?? '';
+
+    String selectedSemester = _semesters.contains(savedSemester)
+        ? savedSemester
+        : '5th Semester';
 
     final formKey = GlobalKey<FormState>();
 
@@ -106,98 +130,115 @@ class MyNotesScreen extends StatelessWidget {
       shouldUpdate = await showDialog<bool>(
         context: context,
         builder: (dialogContext) {
-          return AlertDialog(
-            title: const Text(
-              'Edit Note',
-              style: TextStyle(fontWeight: FontWeight.bold),
-            ),
-            content: SingleChildScrollView(
-              child: Form(
-                key: formKey,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    TextFormField(
-                      controller: titleController,
-                      decoration: const InputDecoration(
-                        labelText: 'Note Title',
-                        prefixIcon: Icon(Icons.title),
-                        border: OutlineInputBorder(),
-                      ),
-                      validator: (value) {
-                        if (value == null || value.trim().isEmpty) {
-                          return 'Please enter a title.';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 14),
-                    TextFormField(
-                      controller: subjectController,
-                      decoration: const InputDecoration(
-                        labelText: 'Subject',
-                        prefixIcon: Icon(Icons.menu_book),
-                        border: OutlineInputBorder(),
-                      ),
-                      validator: (value) {
-                        if (value == null || value.trim().isEmpty) {
-                          return 'Please enter a subject.';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 14),
-                    TextFormField(
-                      controller: semesterController,
-                      decoration: const InputDecoration(
-                        labelText: 'Semester',
-                        prefixIcon: Icon(Icons.school),
-                        hintText: 'e.g. 5th Semester',
-                        border: OutlineInputBorder(),
-                      ),
-                      validator: (value) {
-                        if (value == null || value.trim().isEmpty) {
-                          return 'Please enter a semester.';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 14),
-                    TextFormField(
-                      controller: descriptionController,
-                      maxLines: 4,
-                      decoration: const InputDecoration(
-                        labelText: 'Description',
-                        prefixIcon: Icon(Icons.description),
-                        alignLabelWithHint: true,
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                  ],
+          return StatefulBuilder(
+            builder: (context, setDialogState) {
+              return AlertDialog(
+                title: const Text(
+                  'Edit Note',
+                  style: TextStyle(fontWeight: FontWeight.bold),
                 ),
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () {
-                  Navigator.pop(dialogContext, false);
-                },
-                child: const Text('Cancel'),
-              ),
-              ElevatedButton.icon(
-                onPressed: () {
-                  if (formKey.currentState!.validate()) {
-                    Navigator.pop(dialogContext, true);
-                  }
-                },
-                icon: const Icon(Icons.save),
-                label: const Text('Save Changes'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF2563EB),
-                  foregroundColor: Colors.white,
+                content: SingleChildScrollView(
+                  child: Form(
+                    key: formKey,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        TextFormField(
+                          controller: titleController,
+                          decoration: const InputDecoration(
+                            labelText: 'Note Title',
+                            prefixIcon: Icon(Icons.title),
+                            border: OutlineInputBorder(),
+                          ),
+                          validator: (value) {
+                            if (value == null || value.trim().isEmpty) {
+                              return 'Please enter a title.';
+                            }
+                            return null;
+                          },
+                        ),
+                        const SizedBox(height: 14),
+                        TextFormField(
+                          controller: subjectController,
+                          decoration: const InputDecoration(
+                            labelText: 'Subject',
+                            prefixIcon: Icon(Icons.menu_book),
+                            border: OutlineInputBorder(),
+                          ),
+                          validator: (value) {
+                            if (value == null || value.trim().isEmpty) {
+                              return 'Please enter a subject.';
+                            }
+                            return null;
+                          },
+                        ),
+                        const SizedBox(height: 14),
+                        DropdownButtonFormField<String>(
+                          initialValue: selectedSemester,
+                          decoration: const InputDecoration(
+                            labelText: 'Semester',
+                            prefixIcon: Icon(Icons.school),
+                            border: OutlineInputBorder(),
+                          ),
+                          items: _semesters.map((semester) {
+                            return DropdownMenuItem<String>(
+                              value: semester,
+                              child: Text(semester),
+                            );
+                          }).toList(),
+                          onChanged: (value) {
+                            if (value != null) {
+                              setDialogState(() {
+                                selectedSemester = value;
+                              });
+                            }
+                          },
+                          validator: (value) {
+                            if (value == null ||
+                                !_semesters.contains(value)) {
+                              return 'Please select a valid semester.';
+                            }
+                            return null;
+                          },
+                        ),
+                        const SizedBox(height: 14),
+                        TextFormField(
+                          controller: descriptionController,
+                          maxLines: 4,
+                          decoration: const InputDecoration(
+                            labelText: 'Description',
+                            prefixIcon: Icon(Icons.description),
+                            alignLabelWithHint: true,
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
-            ],
+                actions: [
+                  TextButton(
+                    onPressed: () {
+                      Navigator.pop(dialogContext, false);
+                    },
+                    child: const Text('Cancel'),
+                  ),
+                  ElevatedButton.icon(
+                    onPressed: () {
+                      if (formKey.currentState!.validate()) {
+                        Navigator.pop(dialogContext, true);
+                      }
+                    },
+                    icon: const Icon(Icons.save),
+                    label: const Text('Save Changes'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF2563EB),
+                      foregroundColor: Colors.white,
+                    ),
+                  ),
+                ],
+              );
+            },
           );
         },
       );
@@ -217,7 +258,7 @@ class MyNotesScreen extends StatelessWidget {
           .update({
         'title': titleController.text.trim(),
         'subject': subjectController.text.trim(),
-        'semester': semesterController.text.trim(),
+        'semester': selectedSemester,
         'description': descriptionController.text.trim(),
       });
 
@@ -234,7 +275,12 @@ class MyNotesScreen extends StatelessWidget {
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Could not update note: $e'),
+          content: Text(
+            AppErrorMessages.getMessage(
+              e,
+              action: 'update your note',
+            ),
+          ),
           backgroundColor: Colors.red,
           duration: const Duration(seconds: 5),
         ),
@@ -242,12 +288,10 @@ class MyNotesScreen extends StatelessWidget {
     } finally {
       titleController.dispose();
       subjectController.dispose();
-      semesterController.dispose();
       descriptionController.dispose();
     }
   }
 
-  // Confirm and delete an uploaded note.
   Future<void> _deleteNote({
     required BuildContext context,
     required String noteId,
@@ -292,7 +336,7 @@ class MyNotesScreen extends StatelessWidget {
     if (storagePath == null || storagePath.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('File path is missing. Cannot delete this note.'),
+          content: Text('This note is missing its file.'),
           backgroundColor: Colors.red,
         ),
       );
@@ -326,7 +370,12 @@ class MyNotesScreen extends StatelessWidget {
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Deletion failed: ${e.toString()}'),
+          content: Text(
+            AppErrorMessages.getMessage(
+              e,
+              action: 'delete your note',
+            ),
+          ),
           backgroundColor: Colors.red,
           duration: const Duration(seconds: 5),
         ),
@@ -334,7 +383,6 @@ class MyNotesScreen extends StatelessWidget {
     }
   }
 
-  // Show note details.
   void _showDetails(
       BuildContext context,
       Map<String, dynamic> note,
@@ -430,7 +478,10 @@ class MyNotesScreen extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.all(20),
               child: Text(
-                'Something went wrong:\n${snapshot.error}',
+                AppErrorMessages.getMessage(
+                  snapshot.error!,
+                  action: 'load your notes',
+                ),
                 textAlign: TextAlign.center,
               ),
             ),
@@ -469,11 +520,9 @@ class MyNotesScreen extends StatelessWidget {
               style: TextStyle(color: Colors.grey.shade600),
             ),
             const SizedBox(height: 18),
-
             ...notes.map((document) {
               final note = document.data();
 
-              // Read download statistics from Firestore.
               final downloadCount =
                   (note['downloadCount'] as num?)?.toInt() ?? 0;
 
@@ -518,8 +567,6 @@ class MyNotesScreen extends StatelessWidget {
                         trailing: const Icon(Icons.chevron_right),
                         onTap: () => _showDetails(context, note),
                       ),
-
-                      // Note Sharing Statistics
                       Container(
                         width: double.infinity,
                         margin: const EdgeInsets.symmetric(
@@ -563,10 +610,7 @@ class MyNotesScreen extends StatelessWidget {
                           ],
                         ),
                       ),
-
                       const Divider(),
-
-                      // Open and Download buttons.
                       Row(
                         children: [
                           Expanded(
@@ -613,10 +657,7 @@ class MyNotesScreen extends StatelessWidget {
                           ),
                         ],
                       ),
-
                       const SizedBox(height: 8),
-
-                      // Edit Note button.
                       SizedBox(
                         width: double.infinity,
                         child: OutlinedButton.icon(
@@ -640,10 +681,7 @@ class MyNotesScreen extends StatelessWidget {
                           ),
                         ),
                       ),
-
                       const SizedBox(height: 8),
-
-                      // Delete Note button.
                       SizedBox(
                         width: double.infinity,
                         child: OutlinedButton.icon(

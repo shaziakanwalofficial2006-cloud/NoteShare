@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../utils/app_error_messages.dart';
 import 'upload_note_screen.dart';
 import 'my_notes_screen.dart';
 import 'shared_notes_screen.dart';
@@ -98,7 +99,10 @@ class _HomeScreenState extends State<HomeScreen> {
           .doc(user.uid)
           .set(publicData, SetOptions(merge: true));
     } catch (e) {
-      debugPrint('Public profile sync failed: $e');
+      AppErrorMessages.getMessage(
+        e,
+        action: 'synchronize your public profile',
+      );
     }
   }
 
@@ -118,12 +122,10 @@ class _HomeScreenState extends State<HomeScreen> {
         foregroundColor: Colors.white,
         elevation: 0,
       ),
-
       body: IndexedStack(
         index: _selectedIndex,
         children: _screens,
       ),
-
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
         onDestinationSelected: (index) {
@@ -131,7 +133,8 @@ class _HomeScreenState extends State<HomeScreen> {
             _selectedIndex = index;
           });
         },
-        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+        labelBehavior:
+        NavigationDestinationLabelBehavior.alwaysShow,
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.home_outlined),
@@ -230,7 +233,16 @@ class _DashboardTab extends StatefulWidget {
 class _DashboardTabState extends State<_DashboardTab> {
   static const Color primary = Color(0xFF2563EB);
 
+  final TextEditingController _searchController =
+  TextEditingController();
+
   String searchQuery = '';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -247,11 +259,43 @@ class _DashboardTabState extends State<_DashboardTab> {
         : 'Student';
 
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-      stream: FirebaseFirestore.instance.collection('notes').snapshots(),
+      stream: FirebaseFirestore.instance
+          .collection('notes')
+          .snapshots(),
       builder: (context, snapshot) {
         if (snapshot.hasError) {
-          return const Center(
-            child: Text('Could not load dashboard.'),
+          final message = AppErrorMessages.getMessage(
+            snapshot.error!,
+            action: 'load dashboard notes',
+          );
+
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.error_outline,
+                    color: Colors.red,
+                    size: 40,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    message,
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 12),
+                  ElevatedButton.icon(
+                    onPressed: () {
+                      setState(() {});
+                    },
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Retry'),
+                  ),
+                ],
+              ),
+            ),
           );
         }
 
@@ -342,7 +386,8 @@ class _DashboardTabState extends State<_DashboardTab> {
                   children: [
                     Expanded(
                       child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                        crossAxisAlignment:
+                        CrossAxisAlignment.start,
                         children: [
                           const Text(
                             'Welcome back,',
@@ -430,6 +475,8 @@ class _DashboardTabState extends State<_DashboardTab> {
 
               // Dashboard search.
               TextField(
+                controller: _searchController,
+                textInputAction: TextInputAction.search,
                 decoration: InputDecoration(
                   hintText: 'Search notes by title or subject...',
                   prefixIcon: const Icon(
@@ -445,7 +492,7 @@ class _DashboardTabState extends State<_DashboardTab> {
                 ),
                 onChanged: (value) {
                   setState(() {
-                    searchQuery = value.trim().toLowerCase();
+                    searchQuery = value.toLowerCase().trim();
                   });
                 },
               ),
@@ -547,13 +594,15 @@ class _DashboardTabState extends State<_DashboardTab> {
               const _TipTile(
                 icon: Icons.picture_as_pdf_outlined,
                 title: 'Prepare your study material',
-                subtitle: 'Upload your notes in different file formats.',
+                subtitle:
+                'Upload your notes in different file formats.',
               ),
 
               const _TipTile(
                 icon: Icons.people_outline,
                 title: 'Learn together',
-                subtitle: 'Share useful study material with classmates.',
+                subtitle:
+                'Share useful study material with classmates.',
               ),
             ],
           ),
@@ -592,7 +641,9 @@ class _DashboardTabState extends State<_DashboardTab> {
           data['title']?.toString() ?? 'Untitled',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontWeight: FontWeight.bold),
+          style: const TextStyle(
+            fontWeight: FontWeight.bold,
+          ),
         ),
         subtitle: Padding(
           padding: const EdgeInsets.only(top: 5),

@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../services/supabase_storage_service.dart';
+import '../utils/app_error_messages.dart';
 
 class UploadNoteScreen extends StatefulWidget {
   const UploadNoteScreen({super.key});
@@ -63,14 +64,21 @@ class _UploadNoteScreenState extends State<UploadNoteScreen> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Selected: ${result.files.single.name}'),
+          content: Text('File selected: ${result.files.single.name}'),
         ),
       );
     } catch (e) {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not select file: $e')),
+        SnackBar(
+          content: Text(
+            AppErrorMessages.getMessage(
+              e,
+              action: 'select your file',
+            ),
+          ),
+        ),
       );
     }
   }
@@ -83,7 +91,9 @@ class _UploadNoteScreenState extends State<UploadNoteScreen> {
 
     if (file == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please choose a file first.')),
+        const SnackBar(
+          content: Text('Please choose a file first.'),
+        ),
       );
       return;
     }
@@ -92,12 +102,13 @@ class _UploadNoteScreenState extends State<UploadNoteScreen> {
 
     if (user == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please sign in first.')),
+        const SnackBar(
+          content: Text('Please sign in before uploading a note.'),
+        ),
       );
       return;
     }
 
-    // Get the uploader's display name.
     final uploaderName = user.displayName?.trim().isNotEmpty == true
         ? user.displayName!.trim()
         : user.email?.split('@').first ?? 'Student';
@@ -107,7 +118,7 @@ class _UploadNoteScreenState extends State<UploadNoteScreen> {
     var fileUploaded = false;
 
     try {
-      // Step 1: Upload the file to private Supabase Storage.
+      // Step 1: Upload file to Supabase Storage.
       final storagePath = await SupabaseStorageService.uploadPdf(
         pdf: file,
         supabasePublishableKey: _supabasePublishableKey,
@@ -115,7 +126,7 @@ class _UploadNoteScreenState extends State<UploadNoteScreen> {
 
       fileUploaded = true;
 
-      // Step 2: Save its details in Firestore.
+      // Step 2: Save note details in Firestore.
       final extension = file.extension?.toLowerCase() ??
           file.name.split('.').last.toLowerCase();
 
@@ -173,9 +184,11 @@ class _UploadNoteScreenState extends State<UploadNoteScreen> {
       if (!mounted) return;
 
       final message = fileUploaded
-          ? 'File uploaded to Storage, but saving note details failed. '
-          'Check Firestore rules and your internet connection. Error: $e'
-          : 'Upload failed: $e';
+          ? 'Your file was uploaded, but its note details could not be saved. Please contact support before uploading it again.'
+          : AppErrorMessages.getMessage(
+        e,
+        action: 'upload your note',
+      );
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(

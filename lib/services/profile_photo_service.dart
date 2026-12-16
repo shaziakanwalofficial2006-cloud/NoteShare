@@ -1,5 +1,7 @@
 
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:http/http.dart' as http;
@@ -12,28 +14,28 @@ class ProfilePhotoService {
   static const String _supabaseKey =
       'sb_publishable_pBu2vBTD6GzeDxP5mL-aWg_1CHmXTIV';
 
+  static const int _maxFileSize = 5 * 1024 * 1024;
+
   static Future<String> uploadPhoto(String filePath) async {
     final user = FirebaseAuth.instance.currentUser;
 
     if (user == null) {
-      throw Exception('Please log in before uploading a profile photo.');
+      throw Exception('Please log in again.');
     }
 
-    final token = await user.getIdToken(true);
+    final file = File(filePath);
 
-    if (token == null) {
-      throw Exception('Unable to get your login token. Please log in again.');
+    if (!await file.exists()) {
+      throw Exception('The selected image could not be found.');
     }
 
-    final request = http.MultipartRequest(
-      'POST',
-      Uri.parse(_functionUrl),
-    );
+    final fileSize = await file.length();
 
-    request.headers.addAll({
-      'Authorization': 'Bearer $token',
-      'apikey': _supabaseKey,
-    });
+    if (fileSize > _maxFileSize) {
+      throw Exception(
+        'Profile picture must be smaller than 5 MB.',
+      );
+    }
 
     final extension = filePath.split('.').last.toLowerCase();
 
@@ -46,6 +48,22 @@ class ProfilePhotoService {
       ),
     };
 
+    final token = await user.getIdToken(true);
+
+    if (token == null || token.isEmpty) {
+      throw Exception('Please log in again.');
+    }
+
+    final request = http.MultipartRequest(
+      'POST',
+      Uri.parse(_functionUrl),
+    );
+
+    request.headers.addAll({
+      'Authorization': 'Bearer $token',
+      'apikey': _supabaseKey,
+    });
+
     request.files.add(
       await http.MultipartFile.fromPath(
         'file',
@@ -54,20 +72,56 @@ class ProfilePhotoService {
       ),
     );
 
-    final streamedResponse = await request.send();
-    final response = await http.Response.fromStream(streamedResponse);
+    final streamedResponse = await request
+        .send()
+        .timeout(const Duration(seconds: 45));
 
-    final Map<String, dynamic> data =
-    jsonDecode(response.body) as Map<String, dynamic>;
+    final response = await http.Response
+        .fromStream(streamedResponse)
+        .timeout(const Duration(seconds: 30));
 
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw Exception(data['error'] ?? 'Profile photo upload failed.');
+    Map<String, dynamic> data;
+
+    try {
+      final decoded = jsonDecode(response.body);
+
+      if (decoded is! Map<String, dynamic>) {
+        throw const FormatException();
+      }
+
+      data = decoded;
+    } catch (_) {
+      throw Exception(
+        'The server returned an invalid response. Please try again.',
+      );
+    }
+
+    if (response.statusCode < 200 ||
+        response.statusCode >= 300) {
+      switch (response.statusCode) {
+        case 401:
+          throw Exception('Please log in again.');
+        case 403:
+          throw Exception(
+            'You do not have permission to upload this picture.',
+          );
+        case 413:
+          throw Exception(
+            'Profile picture must be smaller than 5 MB.',
+          );
+        default:
+          throw Exception(
+            'Profile picture upload failed. Please try again.',
+          );
+      }
     }
 
     final photoURL = data['photoURL'] as String?;
 
     if (photoURL == null || photoURL.isEmpty) {
-      throw Exception('The server did not return a photo URL.');
+      throw Exception(
+        'The server did not return a valid profile picture.',
+      );
     }
 
     return photoURL;

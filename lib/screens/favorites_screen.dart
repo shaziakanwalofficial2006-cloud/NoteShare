@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../services/supabase_storage_service.dart';
+import '../utils/app_error_messages.dart';
 
 class FavoritesScreen extends StatefulWidget {
   const FavoritesScreen({super.key});
@@ -44,7 +45,12 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Could not remove favorite: $e'),
+          content: Text(
+            AppErrorMessages.getMessage(
+              e,
+              action: 'remove this favorite',
+            ),
+          ),
           backgroundColor: Colors.red,
         ),
       );
@@ -111,7 +117,12 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
       messenger.hideCurrentSnackBar();
       messenger.showSnackBar(
         SnackBar(
-          content: Text('Could not open note: $e'),
+          content: Text(
+            AppErrorMessages.getMessage(
+              e,
+              action: 'open this favorite note',
+            ),
+          ),
           backgroundColor: Colors.red,
         ),
       );
@@ -121,7 +132,22 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
   String _formatDate(dynamic value) {
     if (value is Timestamp) {
       final date = value.toDate();
-      return '${date.day}/${date.month}/${date.year}';
+      const months = [
+        'Jan',
+        'Feb',
+        'Mar',
+        'Apr',
+        'May',
+        'Jun',
+        'Jul',
+        'Aug',
+        'Sep',
+        'Oct',
+        'Nov',
+        'Dec',
+      ];
+
+      return '${date.day} ${months[date.month - 1]} ${date.year}';
     }
 
     return 'Recently saved';
@@ -253,8 +279,36 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
           }
 
           if (snapshot.hasError) {
-            return const Center(
-              child: Text('Could not load your Favorites.'),
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.error_outline,
+                      color: Colors.red,
+                      size: 45,
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      AppErrorMessages.getMessage(
+                        snapshot.error!,
+                        action: 'load your Favorites',
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 12),
+                    ElevatedButton.icon(
+                      onPressed: () {
+                        setState(() {});
+                      },
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Retry'),
+                    ),
+                  ],
+                ),
+              ),
             );
           }
 

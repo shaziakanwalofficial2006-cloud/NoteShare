@@ -7,6 +7,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../services/profile_photo_service.dart';
+import '../utils/app_error_messages.dart';
 
 class EditProfileScreen extends StatefulWidget {
   const EditProfileScreen({super.key});
@@ -19,7 +20,19 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _programController = TextEditingController();
-  final _semesterController = TextEditingController();
+
+  static const List<String> _semesters = [
+    '1st Semester',
+    '2nd Semester',
+    '3rd Semester',
+    '4th Semester',
+    '5th Semester',
+    '6th Semester',
+    '7th Semester',
+    '8th Semester',
+  ];
+
+  String _selectedSemester = '5th Semester';
 
   File? _selectedImage;
   String? _photoURL;
@@ -55,26 +68,36 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       if (!mounted || !doc.exists) return;
 
       final data = doc.data()!;
+      final savedSemester = data['semester']?.toString() ?? '';
 
       setState(() {
         _programController.text =
             data['program'] ?? 'BS Computer Science';
-        _semesterController.text =
-            data['semester'] ?? '5th Semester';
+
+        _selectedSemester = _semesters.contains(savedSemester)
+            ? savedSemester
+            : '5th Semester';
+
         _photoURL = data['photoURL'] ?? user.photoURL;
       });
     } catch (e) {
-      debugPrint('Profile loading error: $e');
-      _programController.text = 'BS Computer Science';
-      _semesterController.text = '5th Semester';
+      if (!mounted) return;
+
+      _showMessage(
+        AppErrorMessages.getMessage(
+          e,
+          action: 'load your profile',
+        ),
+      );
+
+      setState(() {
+        _programController.text = 'BS Computer Science';
+        _selectedSemester = '5th Semester';
+      });
     }
 
     if (_programController.text.isEmpty) {
       _programController.text = 'BS Computer Science';
-    }
-
-    if (_semesterController.text.isEmpty) {
-      _semesterController.text = '5th Semester';
     }
   }
 
@@ -89,13 +112,18 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         maxHeight: 800,
       );
 
-      if (image == null) return;
+      if (image == null || !mounted) return;
 
       setState(() {
         _selectedImage = File(image.path);
       });
     } catch (e) {
-      _showMessage('Could not select image: $e');
+      _showMessage(
+        AppErrorMessages.getMessage(
+          e,
+          action: 'select your profile picture',
+        ),
+      );
     }
   }
 
@@ -128,6 +156,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
         await user.updatePhotoURL(updatedPhotoURL);
 
+        if (!mounted) return;
+
         setState(() {
           _isUploadingPhoto = false;
           _photoURL = updatedPhotoURL;
@@ -136,12 +166,11 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
       final name = _nameController.text.trim();
       final program = _programController.text.trim();
-      final semester = _semesterController.text.trim();
+      final semester = _selectedSemester;
 
       await user.updateDisplayName(name);
 
-      // Save private profile information and public profile
-      // information together.
+      // Save private and public profile information together.
       final batch = FirebaseFirestore.instance.batch();
 
       final privateProfileRef = FirebaseFirestore.instance
@@ -167,7 +196,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       );
 
       // Only public information is saved here.
-      // Email is deliberately not included.
       batch.set(
         publicProfileRef,
         {
@@ -189,7 +217,13 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       Navigator.pop(context, true);
     } catch (e) {
       if (!mounted) return;
-      _showMessage('Could not update profile: $e');
+
+      _showMessage(
+        AppErrorMessages.getMessage(
+          e,
+          action: 'update your profile',
+        ),
+      );
     } finally {
       if (mounted) {
         setState(() {
@@ -212,7 +246,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   void dispose() {
     _nameController.dispose();
     _programController.dispose();
-    _semesterController.dispose();
     super.dispose();
   }
 
@@ -312,10 +345,33 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
               const SizedBox(height: 16),
 
-              _buildField(
-                controller: _semesterController,
-                label: 'Semester',
-                icon: Icons.menu_book_outlined,
+              DropdownButtonFormField<String>(
+                initialValue: _selectedSemester,
+                decoration: _decoration(
+                  'Semester',
+                  Icons.menu_book_outlined,
+                ),
+                items: _semesters.map((semester) {
+                  return DropdownMenuItem<String>(
+                    value: semester,
+                    child: Text(semester),
+                  );
+                }).toList(),
+                onChanged: _isSaving
+                    ? null
+                    : (value) {
+                  if (value != null) {
+                    setState(() {
+                      _selectedSemester = value;
+                    });
+                  }
+                },
+                validator: (value) {
+                  if (value == null || !_semesters.contains(value)) {
+                    return 'Please select a valid semester';
+                  }
+                  return null;
+                },
               ),
 
               const SizedBox(height: 28),

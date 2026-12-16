@@ -1,4 +1,5 @@
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -20,9 +21,28 @@ class SupabaseStorageService {
   static const String _deleteFunctionUrl =
       'https://ryuodxxkvzmcwtjjiuzv.supabase.co/functions/v1/delete-note';
 
-  // Offline storage folder.
   static const String _offlineFolderName = 'offline_notes';
   static const String _offlineIndexName = 'offline_notes_index.json';
+
+  // Check internet before starting a cloud operation.
+  static Future<void> _checkInternetConnection() async {
+    try {
+      final result = await InternetAddress.lookup('example.com')
+          .timeout(const Duration(seconds: 3));
+
+      if (result.isEmpty || result.first.rawAddress.isEmpty) {
+        throw const SocketException('No internet connection');
+      }
+    } on SocketException {
+      throw Exception(
+        'No internet connection. Please connect and try again.',
+      );
+    } on TimeoutException {
+      throw Exception(
+        'No internet connection. Please connect and try again.',
+      );
+    }
+  }
 
   // Get the offline folder.
   static Future<Directory> _getOfflineDirectory() async {
@@ -91,6 +111,8 @@ class SupabaseStorageService {
     required PlatformFile pdf,
     required String supabasePublishableKey,
   }) async {
+    await _checkInternetConnection();
+
     final user = FirebaseAuth.instance.currentUser;
 
     if (user == null) {
@@ -125,17 +147,31 @@ class SupabaseStorageService {
       ),
     );
 
-    final streamedResponse = await request.send();
-    final response = await http.Response.fromStream(streamedResponse);
+    try {
+      final streamedResponse = await request
+          .send()
+          .timeout(const Duration(seconds: 30));
 
-    final Map<String, dynamic> result =
-    jsonDecode(response.body) as Map<String, dynamic>;
+      final response = await http.Response.fromStream(streamedResponse)
+          .timeout(const Duration(seconds: 30));
 
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw Exception(result['error'] ?? 'File upload failed.');
+      final Map<String, dynamic> result =
+      jsonDecode(response.body) as Map<String, dynamic>;
+
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw Exception(result['error'] ?? 'File upload failed.');
+      }
+
+      return result['path'] as String;
+    } on TimeoutException {
+      throw Exception(
+        'Connection timed out. Please check your internet and try again.',
+      );
+    } on SocketException {
+      throw Exception(
+        'No internet connection. Please connect and try again.',
+      );
     }
-
-    return result['path'] as String;
   }
 
   // Generate a temporary secure download link.
@@ -144,6 +180,8 @@ class SupabaseStorageService {
     required String storagePath,
     required String supabasePublishableKey,
   }) async {
+    await _checkInternetConnection();
+
     final user = FirebaseAuth.instance.currentUser;
 
     if (user == null) {
@@ -156,35 +194,47 @@ class SupabaseStorageService {
       throw Exception('Could not get your login token.');
     }
 
-    final response = await http.post(
-      Uri.parse(_downloadFunctionUrl),
-      headers: {
-        'Authorization': 'Bearer $idToken',
-        'apikey': supabasePublishableKey,
-        'Content-Type': 'application/json',
-      },
-      body: jsonEncode({
-        'noteId': noteId,
-        'storagePath': storagePath,
-      }),
-    );
+    try {
+      final response = await http
+          .post(
+        Uri.parse(_downloadFunctionUrl),
+        headers: {
+          'Authorization': 'Bearer $idToken',
+          'apikey': supabasePublishableKey,
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({
+          'noteId': noteId,
+          'storagePath': storagePath,
+        }),
+      )
+          .timeout(const Duration(seconds: 15));
 
-    final Map<String, dynamic> result =
-    jsonDecode(response.body) as Map<String, dynamic>;
+      final Map<String, dynamic> result =
+      jsonDecode(response.body) as Map<String, dynamic>;
 
-    if (response.statusCode < 200 || response.statusCode >= 300) {
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw Exception(
+          result['error'] ?? 'Could not generate download link.',
+        );
+      }
+
+      final signedUrl = result['signedUrl'];
+
+      if (signedUrl == null || signedUrl is! String) {
+        throw Exception('Download link was not received.');
+      }
+
+      return signedUrl;
+    } on TimeoutException {
       throw Exception(
-        result['error'] ?? 'Could not generate download link.',
+        'Connection timed out. Please check your internet and try again.',
+      );
+    } on SocketException {
+      throw Exception(
+        'No internet connection. Please connect and try again.',
       );
     }
-
-    final signedUrl = result['signedUrl'];
-
-    if (signedUrl == null || signedUrl is! String) {
-      throw Exception('Download link was not received.');
-    }
-
-    return signedUrl;
   }
 
   // Delete an uploaded note securely.
@@ -193,6 +243,8 @@ class SupabaseStorageService {
     required String storagePath,
     required String supabasePublishableKey,
   }) async {
+    await _checkInternetConnection();
+
     final user = FirebaseAuth.instance.currentUser;
 
     if (user == null) {
@@ -205,25 +257,37 @@ class SupabaseStorageService {
       throw Exception('Could not get your login token.');
     }
 
-    final response = await http.post(
-      Uri.parse(_deleteFunctionUrl),
-      headers: {
-        'Authorization': 'Bearer $idToken',
-        'apikey': supabasePublishableKey,
-        'Content-Type': 'application/json',
-      },
-      body: jsonEncode({
-        'noteId': noteId,
-        'storagePath': storagePath,
-      }),
-    );
+    try {
+      final response = await http
+          .post(
+        Uri.parse(_deleteFunctionUrl),
+        headers: {
+          'Authorization': 'Bearer $idToken',
+          'apikey': supabasePublishableKey,
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({
+          'noteId': noteId,
+          'storagePath': storagePath,
+        }),
+      )
+          .timeout(const Duration(seconds: 15));
 
-    final Map<String, dynamic> result =
-    jsonDecode(response.body) as Map<String, dynamic>;
+      final Map<String, dynamic> result =
+      jsonDecode(response.body) as Map<String, dynamic>;
 
-    if (response.statusCode < 200 || response.statusCode >= 300) {
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw Exception(
+          result['error'] ?? 'Could not delete this note.',
+        );
+      }
+    } on TimeoutException {
       throw Exception(
-        result['error'] ?? 'Could not delete this note.',
+        'Connection timed out. Please check your internet and try again.',
+      );
+    } on SocketException {
+      throw Exception(
+        'No internet connection. Please connect and try again.',
       );
     }
   }
@@ -250,16 +314,33 @@ class SupabaseStorageService {
 
     final file = File('${directory.path}/$safeFileName');
 
-    await Dio().download(
-      signedUrl,
-      file.path,
-    );
+    try {
+      await Dio(
+        BaseOptions(
+          connectTimeout: const Duration(seconds: 10),
+          receiveTimeout: const Duration(seconds: 30),
+        ),
+      ).download(
+        signedUrl,
+        file.path,
+      );
 
-    if (!await file.exists()) {
-      throw Exception('Downloaded file could not be found.');
+      if (!await file.exists()) {
+        throw Exception('Downloaded file could not be found.');
+      }
+
+      return file;
+    } on DioException catch (e) {
+      if (e.type == DioExceptionType.connectionTimeout ||
+          e.type == DioExceptionType.receiveTimeout ||
+          e.type == DioExceptionType.connectionError) {
+        throw Exception(
+          'Download failed. Please check your internet connection and try again.',
+        );
+      }
+
+      rethrow;
     }
-
-    return file;
   }
 
   // Select the correct file type.

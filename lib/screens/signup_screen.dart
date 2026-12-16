@@ -1,6 +1,8 @@
 
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+
+import '../utils/app_error_messages.dart';
 import 'home_screen.dart';
 
 class SignupScreen extends StatefulWidget {
@@ -38,8 +40,8 @@ class _SignupScreenState extends State<SignupScreen> {
     setState(() => _isLoading = true);
 
     try {
-      final credential = await FirebaseAuth.instance
-          .createUserWithEmailAndPassword(
+      final credential =
+      await FirebaseAuth.instance.createUserWithEmailAndPassword(
         email: _emailController.text.trim(),
         password: _passwordController.text,
       );
@@ -64,44 +66,16 @@ class _SignupScreenState extends State<SignupScreen> {
         ),
             (route) => false,
       );
-    } on FirebaseAuthException catch (e) {
-      if (!mounted) return;
-
-      String message;
-
-      switch (e.code) {
-        case 'email-already-in-use':
-          message = 'This email is already registered.';
-          break;
-        case 'invalid-email':
-          message = 'Please enter a valid email address.';
-          break;
-        case 'weak-password':
-          message = 'Please choose a stronger password.';
-          break;
-        case 'operation-not-allowed':
-          message = 'Email/Password sign-up is not enabled in Firebase.';
-          break;
-        case 'network-request-failed':
-          message = 'Network error. Please check your internet.';
-          break;
-        case 'too-many-requests':
-          message = 'Too many attempts. Please try again later.';
-          break;
-        default:
-          message = e.message ?? 'Could not create account.';
-      }
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message)),
-      );
     } catch (e) {
       if (!mounted) return;
 
+      final message = AppErrorMessages.getMessage(
+        e,
+        action: 'create your account',
+      );
+
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Something went wrong. Please try again.'),
-        ),
+        SnackBar(content: Text(message)),
       );
     } finally {
       if (mounted) {
@@ -189,11 +163,17 @@ class _SignupScreenState extends State<SignupScreen> {
                   ),
                   validator: (value) {
                     final email = value?.trim() ?? '';
+
+                    if (email.isEmpty) {
+                      return 'Please enter your email';
+                    }
+
                     if (!RegExp(
                       r'^[^@\s]+@[^@\s]+\.[^@\s]+$',
                     ).hasMatch(email)) {
                       return 'Please enter a valid email';
                     }
+
                     return null;
                   },
                 ),
@@ -220,9 +200,14 @@ class _SignupScreenState extends State<SignupScreen> {
                     ),
                   ),
                   validator: (value) {
-                    if (value == null || value.length < 6) {
+                    if (value == null || value.isEmpty) {
+                      return 'Please enter your password';
+                    }
+
+                    if (value.length < 6) {
                       return 'Password must be at least 6 characters';
                     }
+
                     return null;
                   },
                 ),
@@ -250,9 +235,14 @@ class _SignupScreenState extends State<SignupScreen> {
                     ),
                   ),
                   validator: (value) {
+                    if (value == null || value.isEmpty) {
+                      return 'Please confirm your password';
+                    }
+
                     if (value != _passwordController.text) {
                       return 'Passwords do not match';
                     }
+
                     return null;
                   },
                 ),

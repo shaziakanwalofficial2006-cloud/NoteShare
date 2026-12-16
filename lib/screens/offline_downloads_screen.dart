@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/supabase_storage_service.dart';
+import '../utils/app_error_messages.dart';
 
 class OfflineDownloadsScreen extends StatefulWidget {
   const OfflineDownloadsScreen({super.key});
@@ -11,8 +12,7 @@ class OfflineDownloadsScreen extends StatefulWidget {
       _OfflineDownloadsScreenState();
 }
 
-class _OfflineDownloadsScreenState
-    extends State<OfflineDownloadsScreen> {
+class _OfflineDownloadsScreenState extends State<OfflineDownloadsScreen> {
   List<Map<String, dynamic>> _offlineNotes = [];
   bool _isLoading = true;
 
@@ -23,9 +23,14 @@ class _OfflineDownloadsScreenState
   }
 
   Future<void> _loadOfflineNotes() async {
+    if (mounted) {
+      setState(() {
+        _isLoading = true;
+      });
+    }
+
     try {
-      final notes =
-      await SupabaseStorageService.getOfflineNotes();
+      final notes = await SupabaseStorageService.getOfflineNotes();
 
       if (!mounted) return;
 
@@ -34,6 +39,8 @@ class _OfflineDownloadsScreenState
         _isLoading = false;
       });
     } catch (e) {
+      debugPrint('Load offline notes error: $e');
+
       if (!mounted) return;
 
       setState(() {
@@ -41,7 +48,14 @@ class _OfflineDownloadsScreenState
       });
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not load offline notes: $e')),
+        SnackBar(
+          content: Text(
+            AppErrorMessages.getMessage(
+              e,
+              action: 'load offline notes',
+            ),
+          ),
+        ),
       );
     }
   }
@@ -59,10 +73,19 @@ class _OfflineDownloadsScreenState
 
       await SupabaseStorageService.openOfflineNote(localPath);
     } catch (e) {
+      debugPrint('Open offline note error: $e');
+
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not open note: $e')),
+        SnackBar(
+          content: Text(
+            AppErrorMessages.getMessage(
+              e,
+              action: 'open offline note',
+            ),
+          ),
+        ),
       );
     }
   }
@@ -79,13 +102,11 @@ class _OfflineDownloadsScreenState
           ),
           actions: [
             TextButton(
-              onPressed: () =>
-                  Navigator.pop(dialogContext, false),
+              onPressed: () => Navigator.pop(dialogContext, false),
               child: const Text('Cancel'),
             ),
             TextButton(
-              onPressed: () =>
-                  Navigator.pop(dialogContext, true),
+              onPressed: () => Navigator.pop(dialogContext, true),
               child: const Text(
                 'Remove',
                 style: TextStyle(color: Colors.red),
@@ -103,9 +124,13 @@ class _OfflineDownloadsScreenState
         noteId: note['noteId'].toString(),
       );
 
-      await _loadOfflineNotes();
-
       if (!mounted) return;
+
+      setState(() {
+        _offlineNotes.removeWhere(
+              (item) => item['noteId'].toString() == note['noteId'].toString(),
+        );
+      });
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -113,10 +138,19 @@ class _OfflineDownloadsScreenState
         ),
       );
     } catch (e) {
+      debugPrint('Remove offline note error: $e');
+
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not remove offline copy: $e')),
+        SnackBar(
+          content: Text(
+            AppErrorMessages.getMessage(
+              e,
+              action: 'remove offline copy',
+            ),
+          ),
+        ),
       );
     }
   }
@@ -177,8 +211,7 @@ class _OfflineDownloadsScreenState
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Column(
-                  crossAxisAlignment:
-                  CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
                       children: [
@@ -186,8 +219,7 @@ class _OfflineDownloadsScreenState
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
                             color: const Color(0xFFE8F0FF),
-                            borderRadius:
-                            BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(12),
                           ),
                           child: const Icon(
                             Icons.offline_pin,
@@ -239,8 +271,7 @@ class _OfflineDownloadsScreenState
                       children: [
                         Expanded(
                           child: ElevatedButton.icon(
-                            onPressed: () =>
-                                _openNote(note),
+                            onPressed: () => _openNote(note),
                             icon: const Icon(Icons.open_in_new),
                             label: const Text('Open'),
                             style: ElevatedButton.styleFrom(
@@ -253,17 +284,14 @@ class _OfflineDownloadsScreenState
                         const SizedBox(width: 10),
                         Expanded(
                           child: OutlinedButton.icon(
-                            onPressed: () =>
-                                _removeNote(note),
+                            onPressed: () => _removeNote(note),
                             icon: const Icon(
                               Icons.delete_outline,
                               color: Colors.red,
                             ),
                             label: const Text(
                               'Remove',
-                              style: TextStyle(
-                                color: Colors.red,
-                              ),
+                              style: TextStyle(color: Colors.red),
                             ),
                           ),
                         ),
